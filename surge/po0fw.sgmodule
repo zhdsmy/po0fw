@@ -1,4 +1,4 @@
-#!name=po0 防火墙加白
+#!name=po0 防火墙加白 v1.0.0
 #!desc=把本机直连出口所在 /24 加入 po0 防火墙白名单。切换网络时立即执行，另有定时检查兜底（默认每 10 分钟）。源码：github.com/zhdsmy/po0fw
 #!category=po0
 #!arguments=tokens:"",skip_ssid:"",ssid_slot:"",slot_note:"",cron:"*/10 * * * *",notify_update:"0"
