@@ -12,7 +12,8 @@
  *
  * 参数：tokens=pgnfw_xxx[@槽位][,pgnfw_yyy[@槽位]]&skip_ssid=Wi-Fi名[,Wi-Fi名]
  *       &ssid_slot=Wi-Fi名@槽位[,Wi-Fi名@槽位]&slot_note=备注@槽位[,备注@槽位]&notify_update=0|1
- *   skip_ssid：连着这些 Wi-Fi 时不请求（家宽由路由器维护时，避免手机把家宽网段钉进自己的槽位）。
+ *   skip_ssid：连着这些 Wi-Fi 时不请求（家宽由路由器维护时，避免手机把家宽网段钉进自己的槽位），
+ *     面板显示上次加白成功时的白名单。
  *   ssid_slot：连着这些 Wi-Fi 时，所有 token 改写对应槽位，代替 token 的 @槽位；skip_ssid 优先。
  *   slot_note：面板白名单里，给对应槽位的网段后面加上备注；格式错误只在面板提示，照常请求。
  *   notify_update：填 1 时，打开后第一次加白成功推送当前网段，之后网段变化推送「旧 → 新」。
@@ -23,6 +24,7 @@ var RETRY_DELAYS = [3, 8]; // 秒。网络错误和 HTTP 5xx 重试，network-ch
 var STATE_KEY = "po0fw_state";
 var SIG_KEY = "po0fw_tokens"; // po0fw_state 对应的 token 配置摘要
 var LAST_KEY = "po0fw_last"; // notify_update 打开时，上次推送过的出口 /24
+var BOARD_KEY = "po0fw_board"; // 每个 token 上次加白成功时的白名单，跳过请求时在面板显示
 var NAME = "🛡️ po0 防火墙加白"; // 推送标题
 
 function parseArgs(arg) {
@@ -85,6 +87,41 @@ function sign(items) {
 function readState() {
   var sig = $persistentStore.read(SIG_KEY);
   return sig && sig !== SIG ? null : $persistentStore.read(STATE_KEY);
+}
+
+// {sig, time, lists:[{whitelist, limit} 或 null]}，每个 token 一项；token 配置变了就作废
+function readBoard() {
+  var b = parseJson($persistentStore.read(BOARD_KEY));
+  return b && b.sig === SIG && Array.isArray(b.lists) ? b : null;
+}
+
+// 加白成功的 token 换成这次的白名单，其他 token 沿用上次记录
+function saveBoard(results) {
+  var fresh = results.map(function (r) {
+    return r.ok && r.whitelist ? { whitelist: r.whitelist, limit: r.limit } : null;
+  });
+  if (!fresh.some(Boolean)) return;
+  var old = readBoard();
+  var lists = fresh.map(function (l, i) {
+    return l || (old && old.lists[i]) || null;
+  });
+  $persistentStore.write(JSON.stringify({ sig: SIG, time: Date.now(), lists: lists }), BOARD_KEY);
+}
+
+// 跳过请求时不能现查（API 只有会写白名单的 add），显示上次记录，不标 ←
+function lastBoard() {
+  var b = readBoard();
+  if (!b) return "";
+  var d = new Date(b.time);
+  var two = function (n) {
+    return (n < 10 ? "0" : "") + n;
+  };
+  var when = two(d.getMonth() + 1) + "-" + two(d.getDate()) + " " + two(d.getHours()) + ":" + two(d.getMinutes());
+  var lines = items.map(function (item, i) {
+    var l = b.lists[i];
+    return l ? describe(item, { ok: true, whitelist: l.whitelist, limit: l.limit }, i) : "#" + (i + 1) + " 暂无记录";
+  });
+  return "\n上次结果（" + when + "）：\n" + lines.join("\n");
 }
 
 function redact(s) {
@@ -264,6 +301,7 @@ function run(items) {
       notes.push(brief(items[i], r, i, multi));
     });
     noteExit(okNet, slots);
+    saveBoard(results);
     var n = results.length;
     var title = "po0 加白 " + okCount + "/" + n + (exitIp ? " · 出口 " + exitIp : "");
     var body = notes.join("\n") + (exitIp ? "\n🌐 出口 " + exitIp : "");
@@ -302,7 +340,7 @@ if (ssid && skip.indexOf(ssid) >= 0) {
   // 不请求，也不改通知状态
   $done({
     title: "po0 加白 已跳过",
-    content: "当前 Wi-Fi 在 skip_ssid 里，家宽槽位由路由器维护",
+    content: "当前 Wi-Fi 在 skip_ssid 里，家宽槽位由路由器维护" + lastBoard(),
     icon: "house",
     "icon-color": "#8E8E93",
   });

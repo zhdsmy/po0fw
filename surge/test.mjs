@@ -347,3 +347,32 @@ test("slot_note：格式错误只在面板末尾提示，照常请求，不通�
   assert.match(r.out.content, /203\.0\.113\.0\/24 📌1 路由器 ←/);
   assert.match(r.out.content, /\n⚠️ slot_note 格式错误：手机，@2。应写成 备注@槽位$/);
 });
+
+test("skip_ssid：面板显示上次加白成功时的白名单，按当前 slot_note 标注，不标 ←", async () => {
+  const store = {};
+  const home = { wifi: { ssid: "Home" } };
+  const argument = "tokens=pgnfw_a@0&skip_ssid=Home";
+  let r = await run({ argument, network: home, store });
+  assert.equal(r.out.content, "当前 Wi-Fi 在 skip_ssid 里，家宽槽位由路由器维护"); // 还没有记录
+  await run({ argument, responses: [OK], store });
+  // 失败和暂时性错误不覆盖记录
+  await run({ argument, responses: [BAD], store });
+  await run({ argument, responses: [{ err: "x" }, { err: "x" }, { err: "x" }], store });
+  r = await run({ argument: argument + "&slot_note=📱 iPhone@0,🏠 路由器@1", network: home, store });
+  assert.equal(r.calls.length, 0);
+  assert.match(
+    r.out.content,
+    /^当前 Wi-Fi 在 skip_ssid 里，家宽槽位由路由器维护\n上次结果（\d\d-\d\d \d\d:\d\d）：\n#1 📌0 ✅ 2\/5\n {4}192\.0\.2\.0\/24 📌0 📱 iPhone\n {4}203\.0\.113\.0\/24 📌1 🏠 路由器$/
+  );
+  // 多个 token：只有一个成功时，另一个沿用上次记录或显示暂无记录
+  const two = "tokens=pgnfw_a@0,pgnfw_b&skip_ssid=Home";
+  await run({ argument: two, responses: [OK, BAD], store });
+  r = await run({ argument: two, network: home, store });
+  assert.match(r.out.content, /\n#1 📌0 ✅ 2\/5\n.*\n.*\n#2 暂无记录$/);
+  await run({ argument: two, responses: [BAD, okWith({ currentIp: "198.51.100.7", whitelist: [{ ip: "198.51.100.0/24", slot: 3 }] })], store });
+  r = await run({ argument: two, network: home, store });
+  assert.match(r.out.content, /\n#1 📌0 ✅ 2\/5\n.*\n.*\n#2 ✅ 1\/5\n {4}198\.51\.100\.0\/24 📌3$/);
+  // 换了 token 配置，旧记录作废
+  r = await run({ argument: "tokens=pgnfw_c@0&skip_ssid=Home", network: home, store });
+  assert.equal(r.out.content, "当前 Wi-Fi 在 skip_ssid 里，家宽槽位由路由器维护");
+});
