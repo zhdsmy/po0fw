@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { previewNotes } from "../preview/server.mjs";
 import { button, choose, openPreview, ready, shot } from "./fixture.mjs";
 
 const names = ["保存并应用", "立即更新", "清空日志", "测试通知"];
@@ -68,7 +69,7 @@ test("defaults, four wire payloads, conditional fields, visibility and saved set
   await field("po0fw_proxy").fill(" " + notifications.po0fw_proxy + " ");
   await action(4, notifications);
   await action(1, { ...notifications, po0fw_enable: "0", po0fw_token: "pgnfw_TESTtoken123",
-    po0fw_slot: "9", po0fw_interval: "30" });
+    po0fw_slot: "9", po0fw_interval: "30", po0fw_notes: previewNotes });
   await action(2, {});
   await action(3, {});
   assert.equal(await page.getByRole("log", { name: "日志", exact: true }).innerText(), "暂无日志");
@@ -150,8 +151,8 @@ test("wide and narrow layouts, dark controls, slot board, notes and scrolled log
     await page.getByText(note, { exact: true }).waitFor();
   }
   const bays = page.getByRole("list", { name: "白名单槽位" }).getByRole("listitem");
-  assert.deepEqual(await bays.allInnerTexts(), ["#0\n192.0.2.0/24", "#1\n本路由器\n198.51.100.0/24",
-    "#2\n空闲", "#3\n空闲", "#4\n203.0.113.0/24"]);
+  assert.deepEqual(await bays.allInnerTexts(), ["#0\n我的 iPhone\n192.0.2.0/24", "#1\n本路由器\n198.51.100.0/24",
+    "#2\n我的 iPhone（公司 Wi-Fi）\n空闲", "#3\n空闲", "#4\nVPS\n203.0.113.0/24"]);
   for (const bay of await bays.all()) {
     assert.equal(await bay.evaluate((el) => el.scrollWidth <= el.clientWidth), true, "IP must not overflow its bay");
   }
@@ -177,6 +178,48 @@ test("wide and narrow layouts, dark controls, slot board, notes and scrolled log
   await page.emulateMedia({ colorScheme: "dark" });
   assert.deepEqual(await colors(), light);
 
+});
+
+test("slot notes: board marks, editor rows, saved payload and reload", async (t) => {
+  const { page, url } = await openPreview(t);
+  await page.goto(url);
+  await ready(page);
+  const bays = page.getByRole("list", { name: "白名单槽位" }).getByRole("listitem");
+  const note = (n) => page.getByRole("textbox", { name: `槽位 ${n} 备注`, exact: true });
+  const notes = page.getByRole("region", { name: "槽位备注" });
+  // The router's own slot is labelled by the page, not by a note.
+  assert.equal(await note(1).count(), 0);
+  await notes.getByText("本路由器的固定槽位，自动标注", { exact: true }).waitFor();
+  assert.equal(await note(0).inputValue(), "我的 iPhone");
+  assert.equal(await page.getByRole("combobox", { name: "槽位 4 图标", exact: true }).innerText(), "服务器");
+  // The board follows the editor before saving; an empty bay shows its note too.
+  await choose(page, "槽位 3 图标", "电脑");
+  await note(3).fill("  MacBook  ");
+  assert.equal(await bays.nth(3).innerText(), "#3\nMacBook\n空闲");
+  await note(4).fill("");
+  await choose(page, "槽位 4 图标", "其他");
+  assert.equal(await bays.nth(4).innerText(), "#4\n203.0.113.0/24");
+  // Moving the router to slot 3 turns that row into the router row; the note is kept.
+  await choose(page, "固定槽位", "3");
+  assert.equal(await note(3).count(), 0);
+  assert.equal(await note(1).inputValue(), "");
+  await choose(page, "固定槽位", "1");
+  const [request] = await Promise.all([
+    page.waitForRequest((r) => r.method() === "POST" && r.url().endsWith("/_api/")),
+    button(page, "保存并应用").click(),
+  ]);
+  const saved = JSON.parse(Buffer.from(JSON.parse(request.postData()).fields.po0fw_notes, "base64url").toString("utf8"));
+  assert.deepEqual(saved, {
+    0: { icon: "phone", text: "我的 iPhone" }, 2: { icon: "phone", text: "我的 iPhone（公司 Wi-Fi）" },
+    3: { icon: "laptop", text: "MacBook" },
+  });
+  await ready(page);
+  await page.reload();
+  await ready(page);
+  assert.equal(await note(3).inputValue(), "MacBook");
+  assert.equal(await note(4).inputValue(), "");
+  assert.equal(await bays.nth(3).innerText(), "#3\nMacBook\n空闲");
+  await shot(page, "notes-1280");
 });
 
 test("busy actions and polling await either status or log; clear reads only once", async (t) => {

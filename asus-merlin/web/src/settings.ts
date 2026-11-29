@@ -1,10 +1,50 @@
 export const defaults = {
   po0fw_enable: "0", po0fw_token: "", po0fw_slot: "1", po0fw_interval: "5",
   po0fw_notify: "off", po0fw_bark_url: "", po0fw_tg_token: "", po0fw_tg_chat: "",
-  po0fw_tg_api: "", po0fw_proxy: "", po0fw_version: "",
+  po0fw_tg_api: "", po0fw_proxy: "", po0fw_notes: "", po0fw_version: "",
 };
 export type Settings = typeof defaults;
 export type Action = 1 | 2 | 3 | 4;
+
+export const noteIcons = ["globe", "phone", "laptop", "server", "office"] as const;
+export type NoteIcon = (typeof noteIcons)[number];
+export type Note = { icon: NoteIcon; text: string };
+export type Notes = Record<number, Note>;
+
+// Slot notes live only in dbus, as unpadded base64url of a JSON object keyed by slot number.
+// Letters, digits, - and _ pass through the software center's field handling unchanged,
+// whether or not it escapes quotes or form-decodes + and %.
+export function parseNotes(raw: string): Notes {
+  let data: unknown;
+  try {
+    const binary = atob(raw.replace(/-/g, "+").replace(/_/g, "/"));
+    data = JSON.parse(new TextDecoder().decode(Uint8Array.from(binary, (c) => c.charCodeAt(0))));
+  } catch {
+    return {};
+  }
+  const notes: Notes = {};
+  if (!data || typeof data !== "object") return notes;
+  for (const [slot, value] of Object.entries(data)) {
+    if (!/^\d+$/.test(slot) || !value || typeof value !== "object") continue;
+    const { icon, text } = value as Record<string, unknown>;
+    notes[Number(slot)] = {
+      icon: noteIcons.includes(icon as NoteIcon) ? icon as NoteIcon : "globe",
+      text: typeof text === "string" ? text : "",
+    };
+  }
+  return notes;
+}
+
+// Entries with no text and the default icon are dropped; trim only when saving,
+// so the input can still take a trailing space while typing.
+export function formatNotes(notes: Notes, trim = false): string {
+  const kept = Object.entries(notes)
+    .map(([slot, n]) => [slot, { icon: n.icon, text: trim ? n.text.trim() : n.text }] as const)
+    .filter(([, n]) => n.text || n.icon !== "globe");
+  if (!kept.length) return "";
+  const binary = String.fromCharCode(...new TextEncoder().encode(JSON.stringify(Object.fromEntries(kept))));
+  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
 
 export function fieldsFor(action: Action, s: Settings): Record<string, string> {
   if (action === 2 || action === 3) return {};
@@ -42,5 +82,6 @@ export function fieldsFor(action: Action, s: Settings): Record<string, string> {
     return notify;
   }
   return { ...notify, po0fw_enable: s.po0fw_enable, po0fw_token: token,
-    po0fw_slot: s.po0fw_slot, po0fw_interval: s.po0fw_interval };
+    po0fw_slot: s.po0fw_slot, po0fw_interval: s.po0fw_interval,
+    po0fw_notes: formatNotes(parseNotes(s.po0fw_notes), true) };
 }

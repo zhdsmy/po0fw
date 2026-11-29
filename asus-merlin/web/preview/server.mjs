@@ -14,6 +14,13 @@ const emptyAssets = new Map([
   ...["/form_style.css", "/css/element.css", "/res/softcenter.css"].map((path) => [path, "text/css"]),
   ["/images/favicon.png", "image/png"],
 ]);
+// Same encoding as formatNotes in src/settings.ts (unpadded base64url). Slot 2 is free, so its note shows on an empty bay.
+export const previewNotes = Buffer.from(JSON.stringify({
+  0: { icon: "phone", text: "我的 iPhone" },
+  2: { icon: "phone", text: "我的 iPhone（公司 Wi-Fi）" },
+  4: { icon: "server", text: "VPS" },
+})).toString("base64url");
+
 // Tests can swap a package on disk without changing the browser origin.
 export function createPreviewServer({
   pageFile = new URL("../dist/Module_po0fw.asp", import.meta.url),
@@ -25,7 +32,7 @@ export function createPreviewServer({
   const settings = {
     po0fw_enable: "1", po0fw_token: "pgnfw_TESTtoken123", po0fw_interval: "5", po0fw_slot: "1",
     po0fw_notify: "off", po0fw_bark_url: "", po0fw_tg_token: "", po0fw_tg_chat: "",
-    po0fw_tg_api: "", po0fw_proxy: "",
+    po0fw_tg_api: "", po0fw_proxy: "", po0fw_notes: previewNotes,
   };
   // Mirrors po0fw_config.sh output; documentation-only addresses.
   const home = "198.51.100.0/24";

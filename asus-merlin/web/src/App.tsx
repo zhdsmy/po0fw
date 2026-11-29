@@ -1,6 +1,10 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { BuildingsIcon } from "@phosphor-icons/react/dist/csr/Buildings";
+import { DeviceMobileIcon } from "@phosphor-icons/react/dist/csr/DeviceMobile";
 import { GlobeSimpleIcon } from "@phosphor-icons/react/dist/csr/GlobeSimple";
+import { HardDrivesIcon } from "@phosphor-icons/react/dist/csr/HardDrives";
 import { HouseLineIcon } from "@phosphor-icons/react/dist/csr/HouseLine";
+import { LaptopIcon } from "@phosphor-icons/react/dist/csr/Laptop";
 import { Badge } from "@cloudflare/kumo/components/badge";
 import { Banner } from "@cloudflare/kumo/components/banner";
 import { Button } from "@cloudflare/kumo/components/button";
@@ -8,7 +12,8 @@ import { Input } from "@cloudflare/kumo/components/input";
 import { Select } from "@cloudflare/kumo/components/select";
 import { Switch } from "@cloudflare/kumo/components/switch";
 import { emptyOutput, execute, readOutput, readSettings } from "./api";
-import { defaults, fieldsFor, type Action, type Settings } from "./settings";
+import { defaults, fieldsFor, formatNotes, noteIcons, parseNotes, type Action, type Note, type NoteIcon, type Notes,
+  type Settings } from "./settings";
 import { parseLog, parseStatus, type Board, type Tone } from "./status";
 
 declare global {
@@ -24,6 +29,17 @@ const dots: Record<Tone, string> = {
 const texts: Record<Tone, string> = {
   success: "", warning: "text-kumo-warning", danger: "text-kumo-danger", neutral: "",
 };
+const kinds: Record<NoteIcon, { Icon: typeof GlobeSimpleIcon; label: string }> = {
+  globe: { Icon: GlobeSimpleIcon, label: "其他" },
+  phone: { Icon: DeviceMobileIcon, label: "手机" },
+  laptop: { Icon: LaptopIcon, label: "电脑" },
+  server: { Icon: HardDrivesIcon, label: "服务器" },
+  office: { Icon: BuildingsIcon, label: "办公室" },
+};
+const kindItems = noteIcons.map((value) => {
+  const { Icon, label } = kinds[value];
+  return { value, label: <span className="inline-flex items-center gap-1.5"><Icon size={16} aria-hidden />{label}</span> };
+});
 
 // The header badge sums up the status line in the words Bifrost uses.
 // Neutral statuses are either "⏸ 已停用" or a paused HTTP 429 backoff.
@@ -68,26 +84,39 @@ function SectionHead({ id, title, children }: { id: string; title: string; child
 
 // A bay is always there; a cartridge sits in it when the slot holds a /24.
 // House marks this router's home egress; a globe marks a /24 pinned by something else.
-function Slot({ n, ip, own }: { n: number; ip: string | null; own: boolean }) {
-  const Icon = own ? HouseLineIcon : GlobeSimpleIcon;
+// A note swaps the globe for the icon the user chose and adds a plain line under the
+// slot number: no brand colour, no filled icon, so it never reads as the router's own mark.
+function Slot({ n, ip, own, note }: { n: number; ip: string | null; own: boolean; note?: Note }) {
+  const Icon = own ? HouseLineIcon : kinds[note?.icon ?? "globe"].Icon;
+  const text = note?.text.trim();
+  const label = text && <span title={text} className="line-clamp-2 text-xs [overflow-wrap:anywhere]">{text}</span>;
   return (
     <li className="flex rounded-xl border border-kumo-hairline bg-kumo-canvas p-0.5 shadow-[inset_0_2px_6px_var(--color-kumo-shadow-drop)]">
       {ip ? (
         <div key={ip} style={{ animationDelay: `${n * 60}ms` } as CSSProperties}
           className={`@container flex min-h-20 w-full flex-col justify-between gap-2 rounded-lg border bg-kumo-fill px-2 py-2 text-kumo-strong shadow-[0_1px_0_var(--color-kumo-shadow-edge)_inset] motion-safe:animate-[slot-in_360ms_cubic-bezier(.2,.8,.2,1)_both] ${own
             ? "border-kumo-brand ring-1 ring-kumo-brand" : "border-kumo-interact"}`}>
-          <span className="flex flex-wrap items-center justify-between gap-1 text-xs text-kumo-subtle">
-            <span className="tabular-nums">#{n}</span>
-            <span className={`inline-flex items-center gap-1 whitespace-nowrap ${own ? "font-medium text-kumo-link" : ""}`}>
-              <Icon size={16} weight={own ? "fill" : "regular"} aria-hidden />{own && "本路由器"}
+          <span className="grid gap-1 text-kumo-default">
+            <span className="flex flex-wrap items-center justify-between gap-1 text-xs text-kumo-subtle">
+              <span className="tabular-nums">#{n}</span>
+              <span className={`inline-flex items-center gap-1 whitespace-nowrap ${own ? "font-medium text-kumo-link" : note ? "text-kumo-default" : ""}`}>
+                <Icon size={16} weight={own ? "fill" : "regular"} aria-hidden />{own && "本路由器"}
+              </span>
             </span>
+            {label}
           </span>
           {/* One line always: the size follows the card width so 255.255.255.0/24 still fits. */}
           <span className="whitespace-nowrap text-[length:min(1rem,11cqi)] leading-tight font-semibold tabular-nums">{ip}</span>
         </div>
       ) : (
-        <div className="flex min-h-20 w-full flex-col justify-between rounded-lg border border-dashed border-kumo-line px-2 py-2 text-xs text-kumo-inactive">
-          <span className="tabular-nums">#{n}</span>
+        <div className="flex min-h-20 w-full flex-col justify-between gap-2 rounded-lg border border-dashed border-kumo-line px-2 py-2 text-xs text-kumo-inactive">
+          <span className="grid gap-1">
+            <span className="flex items-center justify-between gap-1">
+              <span className="tabular-nums">#{n}</span>
+              {note && <Icon size={16} aria-hidden />}
+            </span>
+            {label}
+          </span>
           <span>空闲</span>
         </div>
       )}
@@ -95,14 +124,16 @@ function Slot({ n, ip, own }: { n: number; ip: string | null; own: boolean }) {
   );
 }
 
-function SlotBoard({ board }: { board: Board }) {
+function SlotBoard({ board, notes }: { board: Board; notes: Notes }) {
   // Balanced rows of at most five bays: 8 slots -> 4 + 4, 12 -> 4 + 4 + 4.
   const n = board.slots.length;
   return (
     <div className="grid gap-2">
       <ol aria-label="白名单槽位" style={{ "--cols": Math.ceil(n / Math.ceil(n / 5)) } as CSSProperties}
         className="grid grid-cols-[repeat(auto-fill,minmax(8rem,1fr))] gap-2 @2xl:grid-cols-[repeat(var(--cols),minmax(0,1fr))]">
-        {board.slots.map((ip, n) => <Slot key={n} n={n} ip={ip} own={n === board.own} />)}
+        {board.slots.map((ip, n) => (
+          <Slot key={n} n={n} ip={ip} own={n === board.own} note={n === board.own ? undefined : notes[n]} />
+        ))}
       </ol>
       <p className="text-sm text-kumo-subtle">
         白名单已用 {board.used}{board.limit ? `/${board.limit}` : ""}
@@ -134,6 +165,13 @@ export function App() {
 
   function change(key: keyof Settings, value: string) {
     setSettings((s) => ({ ...s, [key]: value }));
+    setError(null);
+  }
+  function changeNote(n: number, patch: Partial<Note>) {
+    setSettings((s) => {
+      const all = parseNotes(s.po0fw_notes);
+      return { ...s, po0fw_notes: formatNotes({ ...all, [n]: { ...(all[n] ?? { icon: "globe", text: "" }), ...patch } }) };
+    });
     setError(null);
   }
 
@@ -170,6 +208,12 @@ export function App() {
   const status = output.statusAvailable && output.status ? parseStatus(output.status) : null;
   const log = parseLog(output.log);
   const badge = badgeFor(status);
+  const notes = parseNotes(settings.po0fw_notes);
+  // One row per slot the account has (5 until the first status), plus any slot that
+  // already has a note or is chosen as this router's slot.
+  const ownSlot = Number(settings.po0fw_slot);
+  const noteRows = Math.max(status?.board?.slots.length ?? 5, ownSlot + 1,
+    ...Object.keys(notes).map((n) => Number(n) + 1));
 
   return (
     <main className="@container rounded-xl border border-kumo-line bg-kumo-base text-kumo-default">
@@ -203,7 +247,7 @@ export function App() {
           {action(2, "立即更新")}
         </div>
         {errorFor(2)}
-        {status?.board && <SlotBoard board={status.board} />}
+        {status?.board && <SlotBoard board={status.board} notes={notes} />}
         {status?.detail && <p className="whitespace-pre-wrap break-all rounded-lg bg-kumo-recessed px-3 py-2 text-sm text-kumo-subtle">{status.detail}</p>}
       </section>
 
@@ -219,6 +263,34 @@ export function App() {
             {select("po0fw_slot", "固定槽位", slots, "换 IP 时只替换这个槽位")}
             {select("po0fw_interval", "检查间隔", intervals, "每次拨号成功也会立即更新")}
           </div>
+        </fieldset>
+      </section>
+
+      <section aria-labelledby="po0fw-notes" className="grid gap-4 border-b border-kumo-line px-6 py-5">
+        <div className="grid gap-1">
+          <SectionHead id="po0fw-notes" title="槽位备注" />
+          <p className="text-sm text-kumo-subtle">标在上面的槽位卡片上，只保存在路由器里，不会发给 po0。</p>
+        </div>
+        <fieldset disabled={!loaded} className="grid min-w-0 gap-3 @sm:gap-2">
+          {Array.from({ length: noteRows }, (_, n) => n === ownSlot ? (
+            <div key={n} className="grid min-h-9 grid-cols-[2rem_minmax(0,1fr)] items-center gap-2 text-sm text-kumo-subtle">
+              <span className="tabular-nums">#{n}</span>
+              <span className="inline-flex items-center gap-1.5">
+                <HouseLineIcon size={16} weight="fill" aria-hidden />本路由器的固定槽位，自动标注
+              </span>
+            </div>
+          ) : (
+            // Below @sm the note moves under the icon picker instead of shrinking to a few characters.
+            <div key={n} className="grid grid-cols-[2rem_minmax(0,1fr)] items-center gap-2 @sm:grid-cols-[2rem_minmax(0,8rem)_minmax(0,1fr)]">
+              <span className="text-sm tabular-nums text-kumo-subtle">#{n}</span>
+              <Select<NoteIcon> modal={false} aria-label={`槽位 ${n} 图标`} className="w-full"
+                value={notes[n]?.icon ?? "globe"} items={kindItems}
+                onValueChange={(v) => { if (v !== null) changeNote(n, { icon: v }); }} />
+              <Input id={`po0fw_note_${n}`} aria-label={`槽位 ${n} 备注`} value={notes[n]?.text ?? ""}
+                placeholder="例如 我的 iPhone" autoComplete="off" spellCheck={false} className="col-start-2 @sm:col-start-auto"
+                onChange={(e) => changeNote(n, { text: e.target.value })} />
+            </div>
+          ))}
         </fieldset>
       </section>
 

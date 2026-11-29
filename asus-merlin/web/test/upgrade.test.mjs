@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { previewNotes } from "../preview/server.mjs";
 import { button, choose, openPreview, ready, shot } from "./fixture.mjs";
 
 const web = fileURLToPath(new URL("../", import.meta.url));
@@ -168,5 +169,9 @@ test("the old and new pages issue the same four API requests on one mock", async
       else await ready(page);
     }
   }
+  // Slot notes are new; the old page leaves them out of 保存并应用 and the mock keeps them.
+  const { po0fw_notes, ...applied } = current[0][2].fields;
+  assert.equal(po0fw_notes, previewNotes);
+  current[0][2].fields = applied;
   assert.deepEqual(current, old);
 });
