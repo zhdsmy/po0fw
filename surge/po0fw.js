@@ -214,14 +214,15 @@ function describe(item, res, i) {
   var head = "#" + (i + 1) + (item.slot === null ? "" : " 📌" + item.slot) + " ";
   if (!res.ok) return head + "❌ " + redact(res.error);
   if (res.conflict) return head + "✅ 本机网段已在其他槽位";
+  // 每条以 📌槽位（没有槽位时用 ·）开头，← 紧跟网段，备注放最后：
+  // iPhone 上一行放不下时只有备注折到下一行，不以 📌 或 · 开头的行就是上一行的后半截
   var lines = res.whitelist.map(function (e) {
     var pinned = e.slot !== null && e.slot !== undefined;
     return (
-      "    " +
+      (pinned ? "📌" + e.slot + " " : "· ") +
       e.ip +
-      (pinned ? " 📌" + e.slot : "") +
-      (pinned && e.slot in noteBySlot ? " " + noteBySlot[e.slot] : "") +
-      (sameC24(e.ip, res.currentIp) ? " ←" : "")
+      (sameC24(e.ip, res.currentIp) ? " ←" : "") +
+      (pinned && e.slot in noteBySlot ? " " + noteBySlot[e.slot] : "")
     );
   });
   return head + "✅ " + res.whitelist.length + "/" + res.limit + "\n" + lines.join("\n");
