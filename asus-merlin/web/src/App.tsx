@@ -89,7 +89,8 @@ function SectionHead({ id, title, children }: { id: string; title: string; child
 function Slot({ n, ip, own, note }: { n: number; ip: string | null; own: boolean; note?: Note }) {
   const Icon = own ? HouseLineIcon : kinds[note?.icon ?? "globe"].Icon;
   const text = note?.text.trim();
-  const label = text && <span title={text} className="line-clamp-2 text-xs [overflow-wrap:anywhere]">{text}</span>;
+  // Shown in full: a clamped note could only be read on hover, which touch screens do not have.
+  const label = text && <span className="text-xs [overflow-wrap:anywhere]">{text}</span>;
   return (
     <li className="flex rounded-xl border border-kumo-hairline bg-kumo-canvas p-0.5 shadow-[inset_0_2px_6px_var(--color-kumo-shadow-drop)]">
       {ip ? (

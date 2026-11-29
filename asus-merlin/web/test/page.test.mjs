@@ -194,6 +194,12 @@ test("slot notes: board marks, editor rows, saved payload and reload", async (t)
   assert.equal(await page.getByRole("combobox", { name: "槽位 4 图标", exact: true }).innerText(), "服务器");
   // The board follows the editor before saving; an empty bay shows its note too.
   await choose(page, "槽位 3 图标", "电脑");
+  // A long note is shown in full, not clamped: touch screens cannot hover for a tooltip.
+  const long = "Michael's iPhone (Tencent-WiFi) 第二台";
+  await note(3).fill(long);
+  const lines = await bays.nth(3).getByText(long, { exact: true }).evaluate((el) =>
+    el.getBoundingClientRect().height / parseFloat(getComputedStyle(el).lineHeight));
+  assert.ok(lines > 2.5, `expected 3+ lines, got ${lines}`);
   await note(3).fill("  MacBook  ");
   assert.equal(await bays.nth(3).innerText(), "#3\nMacBook\n空闲");
   await note(4).fill("");
