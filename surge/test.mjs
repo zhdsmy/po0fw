@@ -319,3 +319,31 @@ test("ssid_slot：skip_ssid 优先；格式错误不发请求，只通知一次"
   r = await run({ argument, responses: [OK], store });
   assert.equal(r.notes.length, 0);
 });
+
+test("slot_note：面板白名单里给固定槽位加备注，通知不带备注", async () => {
+  const argument =
+    "tokens=pgnfw_a@1&notify_update=1&slot_note=旧备注@0,📱 我的 iPhone@0, 🏠 路由器 @1,📱 我的 iPhone@4,VPS@3";
+  const whitelist = [...OK.body.whitelist, { ip: "198.18.0.0/24", slot: 4 }, "198.51.100.0/24"];
+  const r = await run({ argument, responses: [okWith({ whitelist })] });
+  // 同一槽位写了多次用最后一个；同一个备注可以给多个槽位；没固定槽位的条目和白名单里没有的槽位不显示备注
+  assert.equal(
+    r.out.content,
+    [
+      "#1 📌1 ✅ 4/5",
+      "    192.0.2.0/24 📌0 📱 我的 iPhone",
+      "    203.0.113.0/24 📌1 🏠 路由器 ←",
+      "    198.18.0.0/24 📌4 📱 我的 iPhone",
+      "    198.51.100.0/24",
+    ].join("\n")
+  );
+  assert.deepEqual(r.notes, [[NAME, "✅ 已加白 · 📌 槽位 1", "🌐 出口网段 203.0.113.0/24"]]);
+});
+
+test("slot_note：格式错误只在面板末尾提示，照常请求，不通知", async () => {
+  const r = await run({ argument: "tokens=pgnfw_a@1&slot_note=路由器@1,手机,@2", responses: [OK] });
+  assert.equal(r.calls.length, 1);
+  assert.equal(r.out.icon, GREEN);
+  assert.equal(r.notes.length, 0);
+  assert.match(r.out.content, /203\.0\.113\.0\/24 📌1 路由器 ←/);
+  assert.match(r.out.content, /\n⚠️ slot_note 格式错误：手机，@2。应写成 备注@槽位$/);
+});

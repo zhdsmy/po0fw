@@ -23,6 +23,8 @@
 
 手机连接家里 Wi-Fi 时，用 `skip_ssid` 跳过请求，避免把家宽网段写入手机槽位；也可以用 `ssid_slot=<家里的 Wi-Fi>@1` 让手机在家时写入家宽槽位。同一网段已在其他槽位时，服务端会返回 `403 IP is already pinned to another slot.`，两个方案都按成功处理。
 
+可以给槽位写备注，标明每个槽位属于哪台设备：路由器插件在网页的「槽位备注」里填，Surge 模块用 `slot_note` 参数填。API 没有备注字段，所以两边各自保存，不会同步。
+
 ## API
 
 `POST https://124.221.69.228/api/firewall/<token>/add[?slot=N]` 用于把请求源 IP 所在的 /24 写入白名单；传入 `slot` 时写入槽位 N。

@@ -11,9 +11,10 @@
  *   - 无效 token：400 {"code":400,"message":"serviceId is required"}。
  *
  * 参数：tokens=pgnfw_xxx[@槽位][,pgnfw_yyy[@槽位]]&skip_ssid=Wi-Fi名[,Wi-Fi名]
- *       &ssid_slot=Wi-Fi名@槽位[,Wi-Fi名@槽位]&notify_update=0|1
+ *       &ssid_slot=Wi-Fi名@槽位[,Wi-Fi名@槽位]&slot_note=备注@槽位[,备注@槽位]&notify_update=0|1
  *   skip_ssid：连着这些 Wi-Fi 时不请求（家宽由路由器维护时，避免手机把家宽网段钉进自己的槽位）。
  *   ssid_slot：连着这些 Wi-Fi 时，所有 token 改写对应槽位，代替 token 的 @槽位；skip_ssid 优先。
+ *   slot_note：面板白名单里，给对应槽位的网段后面加上备注；格式错误只在面板提示，照常请求。
  *   notify_update：填 1 时，打开后第一次加白成功推送当前网段，之后网段变化推送「旧 → 新」。
  */
 
@@ -51,9 +52,10 @@ function parseTokens(s) {
     });
 }
 
-// Wi-Fi名@槽位，按最后一个 @ 拆分（Wi-Fi 名里可以有 @）；格式不对的条目放进 bad
-function parseSsidSlots(s) {
-  var map = Object.create(null);
+// 名字@槽位（ssid_slot 的 Wi-Fi 名、slot_note 的备注），按最后一个 @ 拆分（名字里可以有 @）；
+// 格式不对的条目放进 bad
+function parsePairs(s) {
+  var pairs = [];
   var bad = [];
   String(s || "")
     .split(",")
@@ -61,10 +63,10 @@ function parseSsidSlots(s) {
       e = e.trim();
       if (!e) return;
       var m = e.match(/^(.*\S)\s*@(\d+)$/);
-      if (m) map[m[1]] = Number(m[2]);
+      if (m) pairs.push({ name: m[1], slot: Number(m[2]) });
       else bad.push(e);
     });
-  return { map: map, bad: bad };
+  return { pairs: pairs, bad: bad };
 }
 
 // token 配置的摘要，不存 token 原文。换 token、增删或调整顺序后摘要改变
@@ -176,10 +178,12 @@ function describe(item, res, i) {
   if (!res.ok) return head + "❌ " + redact(res.error);
   if (res.conflict) return head + "✅ 本机网段已在其他槽位";
   var lines = res.whitelist.map(function (e) {
+    var pinned = e.slot !== null && e.slot !== undefined;
     return (
       "    " +
       e.ip +
-      (e.slot === null || e.slot === undefined ? "" : " 📌" + e.slot) +
+      (pinned ? " 📌" + e.slot : "") +
+      (pinned && e.slot in noteBySlot ? " " + noteBySlot[e.slot] : "") +
       (sameC24(e.ip, res.currentIp) ? " ←" : "")
     );
   });
@@ -264,6 +268,9 @@ function run(items) {
     var title = "po0 加白 " + okCount + "/" + n + (exitIp ? " · 出口 " + exitIp : "");
     var body = notes.join("\n") + (exitIp ? "\n🌐 出口 " + exitIp : "");
     var failTitle = multi ? "🚨 " + (n - okCount) + "/" + n + " 个 token 加白失败" : "🚨 加白失败";
+    if (slotNotes.bad.length) {
+      lines.push("⚠️ slot_note 格式错误：" + slotNotes.bad.join("，") + "。应写成 备注@槽位");
+    }
     finish(okCount === n, parts.join(","), title, lines.join("\n"), [failTitle, body], ["🎉 已恢复", body]);
   });
 }
@@ -279,8 +286,17 @@ var skip = String(args.skip_ssid || "")
   .filter(Boolean);
 var notifyUpdate = /^(1|true|on|yes)$/i.test(String(args.notify_update || "").trim());
 var ssid = typeof $network === "object" && $network && $network.wifi ? $network.wifi.ssid : null;
-var ssidSlots = parseSsidSlots(args.ssid_slot);
-var ssidSlot = ssid && ssidSlots.map[ssid] !== undefined ? ssidSlots.map[ssid] : null;
+var ssidSlots = parsePairs(args.ssid_slot);
+var ssidSlot = null;
+ssidSlots.pairs.forEach(function (p) {
+  if (p.name === ssid) ssidSlot = p.slot;
+});
+// 槽位 → 备注，同一槽位写了多次时用最后一个
+var slotNotes = parsePairs(args.slot_note);
+var noteBySlot = Object.create(null);
+slotNotes.pairs.forEach(function (p) {
+  noteBySlot[p.slot] = p.name;
+});
 
 if (ssid && skip.indexOf(ssid) >= 0) {
   // 不请求，也不改通知状态
