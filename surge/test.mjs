@@ -151,7 +151,7 @@ test("notify_update=1：第一次成功推送当前网段，变化推送旧 → 
   r = await run({ argument, responses: [PINNED], store });
   assert.equal(r.notes.length, 0);
   r = await run({ argument, responses: [okWith({ currentIp: "198.51.100.4", whitelist: [{ ip: "192.0.2.0/24", slot: 0 }] })], store });
-  assert.equal(store.po0fw_last, "192.0.2.0/24");
+  assert.deepEqual(JSON.parse(store.po0fw_last), { 0: "192.0.2.0/24" });
   assert.equal(r.notes.filter((n) => /已加白|出口网段/.test(n[1])).length, 0);
 
   // 关掉再打开：重新从第一次算
@@ -301,6 +301,35 @@ test("ssid_slot：切换网络不重置通知状态；notify_update 推送实际
     r.notes.map((n) => n[1]),
     ["✅ 已加白 · 📌 槽位 1", "🎉 已恢复"]
   );
+});
+
+test("notify_update + ssid_slot：各槽位分开比较，来回切换网络不误报", async () => {
+  const store = {};
+  const argument = "tokens=pgnfw_a@0&ssid_slot=Office@2&notify_update=1";
+  const office = { wifi: { ssid: "Office" } };
+  const officeOk = okWith({ currentIp: "198.51.100.7", whitelist: [{ ip: "198.51.100.0/24", slot: 2 }] });
+  let r = await run({ argument, responses: [OK], store });
+  assert.deepEqual(r.notes, [[NAME, "✅ 已加白 · 📌 槽位 0", "🌐 出口网段 203.0.113.0/24"]]);
+  r = await run({ argument, network: office, responses: [officeOk], store });
+  assert.deepEqual(r.notes, [[NAME, "✅ 已加白 · 📌 槽位 2", "🌐 出口网段 198.51.100.0/24"]]);
+  for (const net of [undefined, office, undefined, office]) {
+    r = await run({ argument, network: net, responses: [net ? officeOk : OK], store });
+    assert.equal(r.notes.length, 0);
+  }
+  r = await run({ argument, responses: [okWith({ currentIp: "192.0.2.7", whitelist: [{ ip: "192.0.2.0/24", slot: 0 }] })], store });
+  assert.deepEqual(r.notes, [[NAME, "🔄 出口网段已更新 · 📌 槽位 0", "🌐 203.0.113.0/24 → 192.0.2.0/24"]]);
+  assert.deepEqual(JSON.parse(store.po0fw_last), { 0: "192.0.2.0/24", 2: "198.51.100.0/24" });
+});
+
+test("notify_update：旧版记录（单个网段）升级后当作本次槽位的上次网段", async () => {
+  const argument = "tokens=pgnfw_abc@0&notify_update=1";
+  let store = { po0fw_last: "203.0.113.0/24" };
+  let r = await run({ argument, responses: [OK], store });
+  assert.equal(r.notes.length, 0);
+  assert.deepEqual(JSON.parse(store.po0fw_last), { 0: "203.0.113.0/24" });
+  store = { po0fw_last: "192.0.2.0/24" };
+  r = await run({ argument, responses: [OK], store });
+  assert.deepEqual(r.notes, [[NAME, "🔄 出口网段已更新 · 📌 槽位 0", "🌐 192.0.2.0/24 → 203.0.113.0/24"]]);
 });
 
 test("ssid_slot：skip_ssid 优先；格式错误不发请求，只通知一次", async () => {

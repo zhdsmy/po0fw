@@ -16,14 +16,14 @@
  *     面板显示上次加白成功时的白名单。
  *   ssid_slot：连着这些 Wi-Fi 时，所有 token 改写对应槽位，代替 token 的 @槽位；skip_ssid 优先。
  *   slot_note：面板白名单里，给对应槽位的网段后面加上备注；格式错误只在面板提示，照常请求。
- *   notify_update：填 1 时，打开后第一次加白成功推送当前网段，之后网段变化推送「旧 → 新」。
+ *   notify_update：填 1 时按槽位推送：槽位第一次加白成功推送当前网段，之后该槽位网段变化推送「旧 → 新」。
  */
 
 var API = "https://124.221.69.228/api/firewall/";
 var RETRY_DELAYS = [3, 8]; // 秒。网络错误和 HTTP 5xx 重试，network-changed 触发时网络可能还没就绪
 var STATE_KEY = "po0fw_state";
 var SIG_KEY = "po0fw_tokens"; // po0fw_state 对应的 token 配置摘要
-var LAST_KEY = "po0fw_last"; // notify_update 打开时，上次推送过的出口 /24
+var LAST_KEY = "po0fw_last"; // notify_update 打开时，每个槽位上次推送过的出口 /24
 var BOARD_KEY = "po0fw_board"; // 每个 token 上次加白成功时的白名单，跳过请求时在面板显示
 var NAME = "🛡️ po0 防火墙加白"; // 推送标题
 
@@ -258,19 +258,50 @@ function finish(allOk, state, title, content, bad, good) {
   });
 }
 
-// notify_update 打开时：第一次加白成功推送当前网段，之后网段变化推送「旧 → 新」。
-// 关闭时清掉记录，下次打开重新从第一次算。
-function noteExit(net, slots) {
-  var last = $persistentStore.read(LAST_KEY);
+// notify_update 打开时按槽位比较：槽位第一次加白成功推送当前网段，之后该槽位网段变化推送「旧 → 新」。
+// 记录是 JSON {槽位: 网段}，不带槽位的 token 记在 "-"。用 ssid_slot 在几个槽位间切换时各比各的，不会误报。
+// 旧版只存一个网段字符串，升级后当作本次各槽位的上次网段。关闭时清掉记录，下次打开重新从第一次算。
+function noteExit(net, keys) {
+  var raw = $persistentStore.read(LAST_KEY);
   if (!notifyUpdate) {
-    if (last) $persistentStore.write("", LAST_KEY);
+    if (raw) $persistentStore.write("", LAST_KEY);
     return;
   }
-  if (!net || net === last) return;
-  $persistentStore.write(net, LAST_KEY);
-  var where = slots.length ? " · 📌 槽位 " + slots.join(",") : "";
-  if (last) $notification.post(NAME, "🔄 出口网段已更新" + where, "🌐 " + last + " → " + net);
-  else $notification.post(NAME, "✅ 已加白" + where, "🌐 出口网段 " + net);
+  if (!net) return;
+  var legacy = !!raw && raw.charAt(0) !== "{";
+  var last = {};
+  if (legacy) {
+    keys.forEach(function (k) {
+      last[k] = raw;
+    });
+  } else if (raw) {
+    try {
+      last = JSON.parse(raw);
+    } catch (e) {}
+  }
+  var fresh = [];
+  var moved = [];
+  var olds = [];
+  keys.forEach(function (k) {
+    var old = last[k];
+    if (old === net) return; // 同一槽位出现多次时，第二次起已经等于 net
+    if (old) {
+      moved.push(k);
+      if (olds.indexOf(old) < 0) olds.push(old);
+    } else fresh.push(k);
+    last[k] = net;
+  });
+  if (!fresh.length && !moved.length && !legacy) return;
+  $persistentStore.write(JSON.stringify(last), LAST_KEY);
+  if (moved.length) $notification.post(NAME, "🔄 出口网段已更新" + where(moved), "🌐 " + olds.join("、") + " → " + net);
+  if (fresh.length) $notification.post(NAME, "✅ 已加白" + where(fresh), "🌐 出口网段 " + net);
+}
+
+function where(keys) {
+  var slots = keys.filter(function (k) {
+    return k !== "-";
+  });
+  return slots.length ? " · 📌 槽位 " + slots.join(",") : "";
 }
 
 function run(items) {
@@ -284,7 +315,7 @@ function run(items) {
     var okCount = 0;
     var exitIp = "";
     var okNet = ""; // 只取加白成功的结果，未生效时不算变化
-    var slots = [];
+    var okKeys = []; // 加白成功的槽位，不带槽位记 "-"
     var parts = [];
     var lines = [];
     var notes = [];
@@ -294,13 +325,13 @@ function run(items) {
       if (r.currentIp) exitIp = r.currentIp;
       if (r.ok && r.currentIp) {
         okNet = c24(r.currentIp);
-        if (items[i].slot !== null) slots.push(items[i].slot);
+        okKeys.push(items[i].slot === null ? "-" : String(items[i].slot));
       }
       parts.push(r.ok ? "ok" : r.transient ? prevParts[i] || "?" : "fail");
       lines.push(describe(items[i], r, i));
       notes.push(brief(items[i], r, i, multi));
     });
-    noteExit(okNet, slots);
+    noteExit(okNet, okKeys);
     saveBoard(results);
     var n = results.length;
     var title = "po0 加白 " + okCount + "/" + n + (exitIp ? " · 出口 " + exitIp : "");
