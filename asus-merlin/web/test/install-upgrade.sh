@@ -12,7 +12,7 @@ git -C .. archive --format=tar.gz --prefix=po0fw/ da300bd9c307044092652a4cb4dceb
 # Build a second package at the same version with a different CSS payload.
 tar -xzf "$work/packages/a.tar.gz" -C "$work/build"
 cp po0fw/webs/Module_po0fw.asp "$work/build/po0fw/webs/"
-cp -R web/src web/build.mjs web/package.json web/tsconfig.json "$work/build/web/"
+cp -R web/src web/build.mjs web/package.json web/tsconfig.json web/icon-po0fw.svg "$work/build/web/"
 ln -s "$PWD/web/node_modules" "$work/build/web/node_modules"
 echo ':host { --test-package: other; }' >> "$work/build/web/src/styles.css"
 (cd "$work/build/web" && node build.mjs) >/dev/null
