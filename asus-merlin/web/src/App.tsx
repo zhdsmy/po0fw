@@ -1,4 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+// The full-bleed page icon. /res/icon-po0fw.png is the software center list
+// icon, which is smaller and rounder (see scripts/build-icon.mjs).
+import iconUrl from "../icon-po0fw.svg";
 import { BuildingsIcon } from "@phosphor-icons/react/dist/csr/Buildings";
 import { DeviceMobileIcon } from "@phosphor-icons/react/dist/csr/DeviceMobile";
 import { GlobeSimpleIcon } from "@phosphor-icons/react/dist/csr/GlobeSimple";
@@ -220,7 +223,7 @@ export function App() {
     <main className="@container rounded-xl border border-kumo-line bg-kumo-base text-kumo-default">
       <header className="flex flex-wrap items-center justify-between gap-3 border-b border-kumo-line px-6 py-5">
         <div className="flex min-w-0 items-start gap-3">
-          <img src="/res/icon-po0fw.png" width="44" height="44" alt="" className="shrink-0" />
+          <img src={iconUrl} width="44" height="44" alt="" className="shrink-0" />
           <div className="grid gap-1">
             <div className="flex flex-wrap items-center gap-2">
               <h1 className="text-xl font-semibold text-kumo-strong">po0 防火墙加白</h1>

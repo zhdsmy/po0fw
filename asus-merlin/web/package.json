@@ -4,6 +4,7 @@
   "type": "module",
   "scripts": {
     "build": "node build.mjs",
+    "icon": "node scripts/build-icon.mjs",
     "preview": "node preview/server.mjs",
     "screenshots": "node scripts/capture-screenshots.mjs",
     "typecheck": "tsc --noEmit",

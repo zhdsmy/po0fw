@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="240" height="240" viewBox="0 0 240 240" fill="none">
+  <defs>
+    <linearGradient id="tile" x1="12" y1="8" x2="228" y2="232" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#2563EB"/>
+      <stop offset="52%" stop-color="#1A3F9E"/>
+      <stop offset="100%" stop-color="#0B1E4F"/>
+    </linearGradient>
+    <radialGradient id="sheen" cx="120" cy="48" r="140" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#93C5FD" stop-opacity="0.28"/>
+      <stop offset="100%" stop-color="#93C5FD" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="rim" x1="0" y1="0" x2="240" y2="240" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.38"/>
+      <stop offset="55%" stop-color="#FFFFFF" stop-opacity="0.10"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.22"/>
+    </linearGradient>
+    <linearGradient id="ivory" x1="120" y1="56" x2="120" y2="188" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="100%" stop-color="#DBEAFE"/>
+    </linearGradient>
+    <linearGradient id="check" x1="92" y1="100" x2="150" y2="146" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#6EE7B7"/>
+      <stop offset="100%" stop-color="#10B981"/>
+    </linearGradient>
+    <clipPath id="tileClip">
+      <rect width="240" height="240" rx="44"/>
+    </clipPath>
+  </defs>
+
+  <g clip-path="url(#tileClip)">
+    <rect width="240" height="240" rx="44" fill="url(#tile)"/>
+    <circle cx="120" cy="48" r="140" fill="url(#sheen)"/>
+  </g>
+  <rect x="2" y="2" width="236" height="236" rx="42" stroke="url(#rim)" stroke-width="4"/>
+
+  <!-- Shared ring and compass ticks of the series -->
+  <circle cx="120" cy="120" r="92" stroke="#FFFFFF" stroke-opacity="0.14" stroke-width="2.5"/>
+  <path d="M 120 22 V 32 M 120 208 V 218 M 22 120 H 32 M 208 120 H 218" stroke="#FFFFFF" stroke-opacity="0.24" stroke-width="2.5" stroke-linecap="round"/>
+
+  <!-- Ivory shield: the firewall -->
+  <path d="M 120 56 C 138 68 156 74 174 74 L 174 116 C 174 150 152 174 120 188 C 88 174 66 150 66 116 L 66 74 C 84 74 102 68 120 56 Z" fill="url(#ivory)"/>
+
+  <!-- Mint check: the address that is let through -->
+  <path d="M 94 122 L 113 141 L 148 104" stroke="url(#check)" stroke-width="17" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

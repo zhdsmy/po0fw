@@ -57,7 +57,7 @@ test("upgrade from the old ASP, then deploy CSS-only and JS-only changes at one 
   await mkdir(scratchRes, { recursive: true });
   await cp(new URL("webs/", plugin), join(dir, "build/po0fw/webs"), { recursive: true });
   await cp(join(web, "src"), join(scratchWeb, "src"), { recursive: true });
-  for (const path of ["build.mjs", "tsconfig.json", "package.json"]) {
+  for (const path of ["build.mjs", "tsconfig.json", "package.json", "icon-po0fw.svg"]) {
     await copyFile(join(web, path), join(scratchWeb, path));
   }
   await symlink(join(web, "node_modules"), join(scratchWeb, "node_modules"), "dir");
