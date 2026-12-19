@@ -14,7 +14,7 @@ for k in enable token slot interval last notify bark_url tg_token tg_chat tg_api
     eval "po0fw_$k=\$(dbus get po0fw_$k)"
 done
 
-API=https://124.221.69.228/api/firewall
+API=https://43.142.1.200/api/firewall
 SELF=/koolshare/scripts/po0fw_config.sh
 LOG=/tmp/upload/po0fw_log.txt
 STATUS=/tmp/upload/po0fw_status.txt

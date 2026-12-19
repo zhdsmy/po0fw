@@ -5,6 +5,8 @@ import { readFileSync } from "node:fs";
 import vm from "node:vm";
 
 const SRC = readFileSync(new URL("./po0fw.js", import.meta.url), "utf8");
+const API_IP = "43.142.1.200";
+const API = `https://${API_IP}/api/firewall`;
 
 // responses: 依次返回的 {err}、{throw} 或 {status, body}
 function run({ argument, responses = [], store = {}, network }) {
@@ -57,9 +59,14 @@ function okWith(body) {
   return { status: 200, body: { ...OK.body, ...body } };
 }
 
+test("模块对加白 API 使用直连规则", () => {
+  const module = readFileSync(new URL("./po0fw.sgmodule", import.meta.url), "utf8");
+  assert.ok(module.split(/\r?\n/).includes(`IP-CIDR,${API_IP}/32,DIRECT,no-resolve`));
+});
+
 test("200：加白成功，带槽位参数并强制直连", async () => {
   const r = await run({ argument: "tokens=pgnfw_abc@1", responses: [OK] });
-  assert.equal(r.calls[0].url, "https://124.221.69.228/api/firewall/pgnfw_abc/add?slot=1");
+  assert.equal(r.calls[0].url, `${API}/pgnfw_abc/add?slot=1`);
   assert.equal(r.calls[0].policy, "DIRECT");
   assert.equal(r.out.title, "po0 加白 1/1 · 出口 203.0.113.0/24");
   assert.match(r.out.content, /📌1 203\.0\.113\.0\/24 ←/);
@@ -81,6 +88,7 @@ test("其他 403 按失败处理", async () => {
 test("网络错误按 3s、8s 重试，第三次成功", async () => {
   const r = await run({ argument: "tokens=pgnfw_abc@1", responses: [{ err: "timeout" }, { err: "timeout" }, OK] });
   assert.equal(r.calls.length, 3);
+  assert.ok(r.calls.every((c) => c.url === `${API}/pgnfw_abc/add?slot=1` && c.policy === "DIRECT"));
   assert.deepEqual(r.delays, [3000, 8000]);
   assert.equal(r.out.icon, GREEN);
 });
@@ -162,7 +170,7 @@ test("notify_update=1：第一次成功推送当前网段，变化推送旧 → 
 
 test("多 token；部分失败；未配置 token 只通知一次", async () => {
   let r = await run({ argument: "tokens=pgnfw_a@0,pgnfw_b", responses: [OK, OK] });
-  assert.equal(r.calls[1].url, "https://124.221.69.228/api/firewall/pgnfw_b/add");
+  assert.equal(r.calls[1].url, `${API}/pgnfw_b/add`);
   assert.equal(r.out.title, "po0 加白 2/2 · 出口 203.0.113.0/24");
   r = await run({ argument: "tokens=pgnfw_a@0,pgnfw_b", responses: [OK, BAD] });
   assert.equal(r.store.po0fw_state, "ok,fail");
@@ -274,18 +282,18 @@ test("ssid_slot：连着列出的 Wi-Fi 时所有 token 改写该槽位，其他
   let r = await run({ argument, network: { wifi: { ssid: "Home 5G" } }, responses: [OK, OK], store });
   assert.deepEqual(
     r.calls.map((c) => c.url),
-    ["https://124.221.69.228/api/firewall/pgnfw_a/add?slot=1", "https://124.221.69.228/api/firewall/pgnfw_b/add?slot=1"]
+    [`${API}/pgnfw_a/add?slot=1`, `${API}/pgnfw_b/add?slot=1`]
   );
   assert.match(r.out.content, /^#1 📌1 ✅/);
   // Wi-Fi 名里有 @ 时按最后一个 @ 拆分，名字和 @ 之间的空格忽略
   r = await run({ argument, network: { wifi: { ssid: "Cafe@Work" } }, responses: [OK, OK], store });
-  assert.equal(r.calls[0].url, "https://124.221.69.228/api/firewall/pgnfw_a/add?slot=3");
+  assert.equal(r.calls[0].url, `${API}/pgnfw_a/add?slot=3`);
   // 没列出的 Wi-Fi 和蜂窝：用 token 自己的槽位
   r = await run({ argument, network: { wifi: { ssid: "Other" } }, responses: [OK, OK], store });
-  assert.equal(r.calls[0].url, "https://124.221.69.228/api/firewall/pgnfw_a/add?slot=0");
-  assert.equal(r.calls[1].url, "https://124.221.69.228/api/firewall/pgnfw_b/add");
+  assert.equal(r.calls[0].url, `${API}/pgnfw_a/add?slot=0`);
+  assert.equal(r.calls[1].url, `${API}/pgnfw_b/add`);
   r = await run({ argument, network: { wifi: {} }, responses: [OK, OK], store });
-  assert.equal(r.calls[0].url, "https://124.221.69.228/api/firewall/pgnfw_a/add?slot=0");
+  assert.equal(r.calls[0].url, `${API}/pgnfw_a/add?slot=0`);
   assert.equal(r.notes.length, 0);
 });
 

@@ -2,7 +2,7 @@
  * po0 防火墙加白（Surge 专用）
  * 参考 reallinzc/po0fw@7b99973 的做法重新编写，只保留 Surge 用到的部分。
  *
- * API：POST https://124.221.69.228/api/firewall/<token>/add[?slot=N]
+ * API：POST https://43.142.1.200/api/firewall/<token>/add[?slot=N]
  *   把请求源 IP 所在 /24 加入白名单，回显 {enabled, whitelist:[{ip,slot}], limit, currentIp}。
  *   - 重复请求幂等，不占新槽位。
  *   - 带 slot：本机网段顶替该槽位原有网段，永不被 FIFO 淘汰。
@@ -19,7 +19,7 @@
  *   notify_update：填 1 时按槽位推送：槽位第一次加白成功推送当前网段，之后该槽位网段变化推送「旧 → 新」。
  */
 
-var API = "https://124.221.69.228/api/firewall/";
+var API = "https://43.142.1.200/api/firewall/";
 var RETRY_DELAYS = [3, 8]; // 秒。网络错误和 HTTP 5xx 重试，network-changed 触发时网络可能还没就绪
 var STATE_KEY = "po0fw_state";
 var SIG_KEY = "po0fw_tokens"; // po0fw_state 对应的 token 配置摘要

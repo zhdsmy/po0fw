@@ -27,7 +27,7 @@
 
 ## API
 
-`POST https://124.221.69.228/api/firewall/<token>/add[?slot=N]` 用于把请求源 IP 所在的 /24 写入白名单；传入 `slot` 时写入槽位 N。
+`POST https://43.142.1.200/api/firewall/<token>/add[?slot=N]` 用于把请求源 IP 所在的 /24 写入白名单；传入 `slot` 时写入槽位 N。
 
 | 响应 | 含义 |
 |---|---|
